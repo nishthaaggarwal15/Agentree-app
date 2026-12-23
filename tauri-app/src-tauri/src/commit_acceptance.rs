@@ -38,7 +38,9 @@ struct TargetCommit {
 }
 
 fn git_output(repo_path: &str, args: &[&str]) -> Result<String, String> {
-    let output = Command::new("git")
+    let mut cmd = Command::new("git");
+    crate::process_runner::configure_no_window(&mut cmd);
+    let output = cmd
         .args(args)
         .current_dir(repo_path)
         .output()
@@ -81,6 +83,7 @@ fn compute_patch_id_batch(
     }
 
     let mut show = Command::new("git");
+    crate::process_runner::configure_no_window(&mut show);
     show.args([
         "show",
         "--no-color",
@@ -101,7 +104,9 @@ fn compute_patch_id_batch(
         .take()
         .ok_or_else(|| "Git patch stream was unavailable.".to_string())?;
 
-    let patch_output = Command::new("git")
+    let mut patch_cmd = Command::new("git");
+    crate::process_runner::configure_no_window(&mut patch_cmd);
+    let patch_output = patch_cmd
         .args(["patch-id", "--stable"])
         .current_dir(repo_path)
         .stdin(Stdio::from(show_stdout))

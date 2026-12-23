@@ -400,7 +400,7 @@ fn handle_tools_list(id: serde_json::Value) -> JsonRpcResponse {
                             "message": { "type": "string" },
                             "thread_id": { "type": "string", "description": "Defaults to the parent node's thread when parent_node_id is present, otherwise the current thread." },
                             "parent_node_id": { "type": "string", "description": "Optional accessible completed assistant node. Its thread is inferred automatically." },
-                            "agent_type": { "type": "string", "enum": ["codex", "claude", "opencode"] },
+                            "agent_type": { "type": "string", "enum": ["codex", "claude", "opencode", "gemini"] },
                             "model": { "type": "string", "description": "Agentree runtime model id. Required when switching providers." },
                             "reasoning_effort": { "type": "string", "description": "Optional provider effort or OpenCode variant." }
                         },

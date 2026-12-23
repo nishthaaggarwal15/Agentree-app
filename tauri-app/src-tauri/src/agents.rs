@@ -3446,6 +3446,13 @@ fn spawn_agent_internal(
         args.insert(0, invocation.adapter_script.to_string_lossy().into_owned());
         program_override = Some(invocation.node_program);
     }
+    if agent_type.as_str() == "gemini" {
+        let invocation = crate::managed_runtime::gemini_adapter_invocation(&app)?;
+        args.insert(0, invocation.gemini_program);
+        args.insert(0, "--gemini-bin".to_string());
+        args.insert(0, invocation.adapter_script.to_string_lossy().into_owned());
+        program_override = Some(invocation.node_program);
+    }
     if agent_type.as_str() == "bash" {
         args.insert(
             0,
@@ -3486,6 +3493,8 @@ fn spawn_agent_internal(
         }
         "opencode" => program_override
             .ok_or_else(|| "OpenCode adapter invocation was not resolved.".to_string())?,
+        "gemini" => program_override
+            .ok_or_else(|| "Gemini adapter invocation was not resolved.".to_string())?,
         "bash" => crate::managed_runtime::node_program(&app)?,
         "echo" => "echo".to_string(),
         _ => return Err(format!("Unknown agent type: {}", agent_type)),
@@ -3507,6 +3516,7 @@ fn spawn_agent_internal(
         format!("{}?agentree_node_id={}", base_mcp_url, session_id)
     };
     let mut command = Command::new(&program);
+    crate::process_runner::configure_no_window(&mut command);
     let artifacts_dir = app
         .path()
         .app_data_dir()

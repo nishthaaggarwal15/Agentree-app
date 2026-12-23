@@ -24,7 +24,7 @@ const uniqueFamilyKeys = (familyKeys: readonly string[]) => Array.from(new Set(f
 
 const bootstrapVisibleFamilyKeys = (): VisibleFamilyKeysByProvider => {
   const byProvider: VisibleFamilyKeysByProvider = {};
-  for (const provider of ['codex', 'claude'] as const) {
+  for (const provider of ['codex', 'claude', 'gemini'] as const) {
     byProvider[provider] = uniqueFamilyKeys(
       bootstrapRuntimeModels
         .filter((model) => model.provider === provider)

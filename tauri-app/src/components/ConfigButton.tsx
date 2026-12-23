@@ -79,7 +79,7 @@ export function ConfigButton({
   useEffect(() => {
     const handleOpenModels = (event: Event) => {
       const provider = (event as CustomEvent<ModelConfigurationDetail>).detail?.provider;
-      if (provider !== 'codex' && provider !== 'claude' && provider !== 'opencode') return;
+      if (provider !== 'codex' && provider !== 'claude' && provider !== 'opencode' && provider !== 'gemini') return;
       setModelProvider(provider);
       setActivePanelId('models');
       setIsOpen(true);

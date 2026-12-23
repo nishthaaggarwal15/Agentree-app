@@ -104,7 +104,7 @@ type EnvironmentCheck = {
   command: string;
   detail: string;
   status: CheckStatus;
-  provider?: 'codex' | 'claude' | 'opencode';
+  provider?: 'codex' | 'claude' | 'opencode' | 'gemini';
 };
 
 function StatusRow({
@@ -190,12 +190,12 @@ function toolDetail(label: string, tool: CliToolStatus | null, missingMessage: s
   return tool.error || missingMessage;
 }
 
-function activeProfileForProvider(profiles: LoginProfileSummary[], provider: 'codex' | 'claude' | 'opencode') {
+function activeProfileForProvider(profiles: LoginProfileSummary[], provider: 'codex' | 'claude' | 'opencode' | 'gemini') {
   const compatible = profiles.filter((profile) => isLoginProfileCompatibleWithProvider(profile, provider));
   return compatible.find((profile) => profile.isDefault) ?? compatible[0] ?? null;
 }
 
-function loginProfileDetail(profile: LoginProfileSummary | null, provider: 'codex' | 'claude' | 'opencode'): string {
+function loginProfileDetail(profile: LoginProfileSummary | null, provider: 'codex' | 'claude' | 'opencode' | 'gemini'): string {
   const label = getLoginProfileProviderLabel(provider);
   if (!profile) return `No active ${label} login profile has been added yet.`;
   const authLabel = getLoginProfileAuthTypeLabel(profile.authType);
@@ -233,7 +233,7 @@ export function FirstRunExperience({
   const [checkpointMessage, setCheckpointMessage] = useState('WIP: pre-agentree checkpoint');
   const [setupRequirement, setSetupRequirement] = useState<RepoPrepareActionRequiredError['requirement'] | null>(null);
   const [workspaceError, setWorkspaceError] = useState<string | null>(null);
-  const [editorProvider, setEditorProvider] = useState<'codex' | 'claude' | 'opencode'>('codex');
+  const [editorProvider, setEditorProvider] = useState<'codex' | 'claude' | 'opencode' | 'gemini'>('codex');
   const [editingProfile, setEditingProfile] = useState<LoginProfileSummary | null>(null);
   const [isLoginEditorOpen, setIsLoginEditorOpen] = useState(false);
   const createWorkspace = useCreateWorkspace();
@@ -262,10 +262,12 @@ export function FirstRunExperience({
   const codexProfile = activeProfileForProvider(loginProfiles, 'codex');
   const claudeProfile = activeProfileForProvider(loginProfiles, 'claude');
   const opencodeProfile = activeProfileForProvider(loginProfiles, 'opencode');
+  const geminiProfile = activeProfileForProvider(loginProfiles, 'gemini');
   const hasReadyAgentRuntime =
     Boolean(codexProfile && isLoginProfileActive(codexProfile)) ||
     Boolean(claudeProfile && isLoginProfileActive(claudeProfile)) ||
-    Boolean(opencodeProfile && isLoginProfileActive(opencodeProfile));
+    Boolean(opencodeProfile && isLoginProfileActive(opencodeProfile)) ||
+    Boolean(geminiProfile && isLoginProfileActive(geminiProfile));
 
   const environmentReady = Boolean(
     environment?.git.installed &&
@@ -308,8 +310,15 @@ export function FirstRunExperience({
         status: loginProfileStatus(opencodeProfile, isCheckingEnvironment, hasEnvironmentCheck),
         provider: 'opencode',
       },
+      {
+        label: 'Gemini login',
+        command: geminiProfile ? getLoginProfileAuthTypeLabel(geminiProfile.authType) : 'Add a Gemini CLI account (Google account or API key)',
+        detail: loginProfileDetail(geminiProfile, 'gemini'),
+        status: loginProfileStatus(geminiProfile, isCheckingEnvironment, hasEnvironmentCheck),
+        provider: 'gemini',
+      },
     ];
-  }, [claudeProfile, codexProfile, environment, isCheckingEnvironment, opencodeProfile]);
+  }, [claudeProfile, codexProfile, environment, geminiProfile, isCheckingEnvironment, opencodeProfile]);
 
   const completedEnvironmentChecks = environmentChecks.filter((check) => check.status === 'ready').length;
 
@@ -396,9 +405,17 @@ export function FirstRunExperience({
     }
   };
 
-  const openLoginSetup = (provider: 'codex' | 'claude' | 'opencode') => {
+  const openLoginSetup = (provider: 'codex' | 'claude' | 'opencode' | 'gemini') => {
     setEditorProvider(provider);
-    setEditingProfile(provider === 'codex' ? codexProfile : provider === 'claude' ? claudeProfile : opencodeProfile);
+    setEditingProfile(
+      provider === 'codex'
+        ? codexProfile
+        : provider === 'claude'
+          ? claudeProfile
+          : provider === 'gemini'
+            ? geminiProfile
+            : opencodeProfile
+    );
     setIsLoginEditorOpen(true);
   };
 

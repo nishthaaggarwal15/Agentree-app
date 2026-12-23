@@ -101,6 +101,7 @@ export const getLoginProfileProviderLabel = (provider: LoginProvider) => {
   if (provider === 'codex') return 'Codex';
   if (provider === 'claude') return 'Claude';
   if (provider === 'opencode') return 'OpenCode';
+  if (provider === 'gemini') return 'Gemini';
   return provider;
 };
 
@@ -113,6 +114,8 @@ export const getLoginProfileAuthTypeLabel = (authType: string) => {
   if (authType === 'claude_vertex') return 'Vertex AI';
   if (authType === 'claude_azure_foundry') return 'Azure Foundry';
   if (authType === 'opencode_auth') return 'OpenCode providers';
+  if (authType === 'gemini_oauth') return 'Google / Antigravity subscription (agy)';
+  if (authType === 'gemini_api_key') return 'Gemini API key';
   if (authType === 'external_cli') return 'External CLI';
   return authType.replace(/_/g, ' ');
 };
@@ -137,7 +140,7 @@ export const isLoginProfileCompatibleWithProvider = (
 ) => Boolean(provider && profile.provider === provider);
 
 export const providerRequiresLoginProfile = (provider?: string | null): boolean => (
-  provider === 'codex' || provider === 'claude' || provider === 'opencode'
+  provider === 'codex' || provider === 'claude' || provider === 'opencode' || provider === 'gemini'
 );
 
 export interface LoginProfileSelection {

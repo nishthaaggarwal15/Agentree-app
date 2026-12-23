@@ -98,7 +98,7 @@ const isPointInTriangle = (
 };
 
 const isRuntimeProvider = (provider: string): provider is RuntimeProvider => (
-    provider === 'codex' || provider === 'claude' || provider === 'opencode'
+    provider === 'codex' || provider === 'claude' || provider === 'opencode' || provider === 'gemini'
 );
 
 const providerAccentClasses = (provider: string) => {
@@ -557,6 +557,12 @@ export function UnifiedAgentModelSelector({
             return {
                 badge: 'OpenCode',
                 title: 'OpenCode',
+            };
+        }
+        if (provider === 'gemini') {
+            return {
+                badge: 'Google',
+                title: 'Gemini',
             };
         }
         return {

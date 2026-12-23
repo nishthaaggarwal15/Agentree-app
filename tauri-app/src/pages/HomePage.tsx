@@ -90,7 +90,7 @@ export function HomePage() {
 
   const [isSearchPanelOpen, setIsSearchPanelOpen] = useState(false);
   const [activeView, setActiveView] = useState<'chat' | 'orchestration' | 'tracking' | 'knowledge' | 'logins'>('chat');
-  const [loginProviderIntent, setLoginProviderIntent] = useState<'codex' | 'claude' | 'opencode' | null>(null);
+  const [loginProviderIntent, setLoginProviderIntent] = useState<'codex' | 'claude' | 'opencode' | 'gemini' | null>(null);
   const [runtimeHealthRequestId, setRuntimeHealthRequestId] = useState(0);
   const [threadNavigationModelsByWorkspace, setThreadNavigationModelsByWorkspace] = useState<Record<string, WorkspaceThreadNavigationModel>>({});
   const [workspaceNavigatorThreadsFocused, setWorkspaceNavigatorThreadsFocused] = useState(false);
@@ -190,8 +190,8 @@ export function HomePage() {
       const detail = (event as CustomEvent<LoginProfilesNavigationDetail>).detail;
       const provider = detail?.provider;
       const targetsRuntimeHealth = detail?.target === 'runtime-health';
-      if (provider !== 'codex' && provider !== 'claude' && provider !== 'opencode' && !targetsRuntimeHealth) return;
-      if (provider === 'codex' || provider === 'claude' || provider === 'opencode') {
+      if (provider !== 'codex' && provider !== 'claude' && provider !== 'opencode' && provider !== 'gemini' && !targetsRuntimeHealth) return;
+      if (provider === 'codex' || provider === 'claude' || provider === 'opencode' || provider === 'gemini') {
         setLoginProviderIntent(provider);
       }
       if (targetsRuntimeHealth) {

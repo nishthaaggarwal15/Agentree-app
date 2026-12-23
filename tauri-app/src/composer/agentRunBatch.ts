@@ -5,7 +5,7 @@ import {
   type LoginProfileSummary,
 } from '../lib/loginProfiles';
 
-export type AgentRunProvider = 'codex' | 'claude' | 'opencode';
+export type AgentRunProvider = 'codex' | 'claude' | 'opencode' | 'gemini';
 
 export interface AgentRunSelection {
   readonly agentId: string;
@@ -56,7 +56,7 @@ export interface AgentRunBatchResult<TContext, TResult> {
 }
 
 const toRuntimeProvider = (provider: string): AgentRunProvider | null => (
-  provider === 'codex' || provider === 'claude' || provider === 'opencode'
+  provider === 'codex' || provider === 'claude' || provider === 'opencode' || provider === 'gemini'
     ? provider
     : null
 );

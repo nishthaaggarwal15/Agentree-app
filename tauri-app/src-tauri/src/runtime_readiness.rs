@@ -59,32 +59,42 @@ fn doctor_entry(
         None
     };
     let downloadable = crate::managed_runtime::component_available_for_download(component);
+    let windows_local = crate::managed_runtime::windows_local_component_binary(component);
 
-    let (status, detail) = match (&installed, validation_error, downloadable) {
-        (Some(dir), _, _) => (
+    let (status, detail, resolved_install_dir) = match (&installed, &windows_local, validation_error, downloadable) {
+        (Some(dir), _, _, _) => (
             "ready",
             format!("{} {} installed at {}.", label, pinned_version, dir.display()),
+            Some(dir.display().to_string()),
         ),
-        (None, Some(error), true) => (
+        (None, Some(local_bin), _, _) => (
+            "ready",
+            format!("{} using local Windows binary at {}.", label, local_bin.display()),
+            Some(local_bin.display().to_string()),
+        ),
+        (None, None, Some(error), true) => (
             "missing",
             format!("{} Repair will download a verified replacement.", error),
+            None,
         ),
-        (None, _, true) => (
+        (None, None, _, true) => (
             "missing",
             format!(
                 "{} {} is not installed yet. It downloads automatically on first use, or install it now.",
                 label, pinned_version
             ),
+            None,
         ),
-        (None, Some(error), false) => ("unpublished", error),
-        (None, _, false) => (
+        (None, None, Some(error), false) => ("unpublished", error, None),
+        (None, None, _, false) => (
             "unpublished",
             format!(
-                "{} {} has no published archive for {}. Provider features cannot start until a verified archive is published.",
+                "{} {} has no published archive for {}. Install it locally on Windows and restart Agentree.",
                 label,
                 pinned_version,
                 crate::managed_runtime::current_platform_key()
             ),
+            None,
         ),
     };
 
@@ -93,7 +103,7 @@ fn doctor_entry(
         label: label.to_string(),
         pinned_version,
         status: status.to_string(),
-        install_dir: installed.map(|dir| dir.display().to_string()),
+        install_dir: resolved_install_dir,
         downloadable,
         detail,
     }

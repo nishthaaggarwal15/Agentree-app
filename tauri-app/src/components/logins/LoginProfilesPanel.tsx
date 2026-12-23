@@ -47,7 +47,7 @@ import { LoginProfileRows } from './LoginProfileRows';
 import { OpenCodeProviderTestButton } from './OpenCodeProviderTestButton';
 import { RuntimeHealthCard } from './RuntimeHealthCard';
 
-type ProviderFilter = 'codex' | 'claude' | 'opencode';
+type ProviderFilter = 'codex' | 'claude' | 'opencode' | 'gemini';
 
 interface LoginProfilesPanelProps {
   initialProvider?: ProviderFilter | null;
@@ -58,6 +58,7 @@ const providerFilters: Array<{ id: ProviderFilter; label: string }> = [
   { id: 'codex', label: 'Codex' },
   { id: 'claude', label: 'Claude' },
   { id: 'opencode', label: 'OpenCode' },
+  { id: 'gemini', label: 'Gemini' },
 ];
 
 const panelCopy = {
@@ -87,6 +88,15 @@ const panelCopy = {
     emptyBody: 'Use your current OpenCode login. Agentree detects and imports it automatically before loading your available models.',
     setupTitle: 'Managed OpenCode environment',
     setupBody: 'OpenCode usually stores credentials at ~/.local/share/opencode/auth.json (or $XDG_DATA_HOME/opencode/auth.json). Importing copies that file into an isolated Agentree profile.',
+  },
+  gemini: {
+    eyebrow: 'Managed accounts',
+    title: 'Gemini / Antigravity accounts',
+    description: 'Use Google Gemini models through Antigravity CLI (agy) with your Google / Antigravity subscription.',
+    emptyTitle: 'No Gemini accounts',
+    emptyBody: 'Add a Gemini / Antigravity account before selecting Gemini models for runs.',
+    setupTitle: 'Antigravity CLI account',
+    setupBody: 'Uses your signed-in Google / Antigravity account via `agy` (Antigravity CLI).',
   },
 } satisfies Record<ProviderFilter, Record<string, string>>;
 
@@ -271,7 +281,15 @@ export function LoginProfilesPanel({
   };
 
   const openEdit = (profile: LoginProfileSummary) => {
-    setEditorProvider(profile.provider === 'claude' ? 'claude' : profile.provider === 'opencode' ? 'opencode' : 'codex');
+    setEditorProvider(
+      profile.provider === 'claude'
+        ? 'claude'
+        : profile.provider === 'opencode'
+          ? 'opencode'
+          : profile.provider === 'gemini'
+            ? 'gemini'
+            : 'codex'
+    );
     setEditingProfile(profile);
     setEditorOpen(true);
   };
@@ -289,7 +307,15 @@ export function LoginProfilesPanel({
     const saved = await saveProfile(request);
     setEditingProfile(saved);
     setSelectedProfileId(saved.id);
-    setEditorProvider(saved.provider === 'claude' ? 'claude' : saved.provider === 'opencode' ? 'opencode' : 'codex');
+    setEditorProvider(
+      saved.provider === 'claude'
+        ? 'claude'
+        : saved.provider === 'opencode'
+          ? 'opencode'
+          : saved.provider === 'gemini'
+            ? 'gemini'
+            : 'codex'
+    );
     return saved;
   };
 
@@ -401,7 +427,7 @@ export function LoginProfilesPanel({
               ) : <Plus className="h-4 w-4" />}
               {providerFilter === 'opencode'
                 ? 'Add OpenCode'
-                : `Add ${providerFilter === 'codex' ? 'Codex' : 'Claude'}`}
+                : `Add ${providerFilter === 'codex' ? 'Codex' : providerFilter === 'gemini' ? 'Gemini' : 'Claude'}`}
             </Button>
           </div>
         </header>

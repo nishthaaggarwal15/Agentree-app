@@ -83,6 +83,8 @@ pub fn current_platform_key() -> &'static str {
     match (std::env::consts::OS, std::env::consts::ARCH) {
         ("linux", "x86_64") => "linux-x86_64",
         ("macos", "aarch64") => "darwin-aarch64",
+        ("windows", "x86_64") => "windows-x86_64",
+        ("windows", "aarch64") => "windows-aarch64",
         _ => "unsupported",
     }
 }
@@ -575,11 +577,67 @@ fn install_archive_from_reader_validated(
 }
 
 /// Returns Agentree's verified Node runtime, installing or repairing it when
-/// needed. A host-installed Node is deliberately never considered.
+/// needed. On Windows (where no managed archive is published), falls back to
+/// the locally installed `node.exe` on the tool PATH.
 pub fn node_program(app: &AppHandle) -> Result<String, String> {
+    if cfg!(windows) && !component_available_for_download(COMPONENT_NODE) {
+        if let Some(local_node) = crate::cli_path::find_on_tool_path("node") {
+            return Ok(local_node);
+        }
+    }
     ensure_component(app, COMPONENT_NODE)
         .map(|dir| node_binary_path(&dir).to_string_lossy().into_owned())
         .map_err(|error| managed_runtime_required_error("Node", error))
+}
+
+/// Resolves the Codex CLI binary. On Windows (where no managed archive is
+/// published), falls back to a locally installed `codex` CLI on PATH.
+pub fn codex_program(app: &AppHandle) -> Result<PathBuf, String> {
+    if cfg!(windows) && !component_available_for_download(COMPONENT_CODEX) {
+        if let Some(local_codex) = crate::cli_path::find_on_tool_path("codex") {
+            return Ok(PathBuf::from(local_codex));
+        }
+        return Err(
+            "Codex CLI is not installed on Windows. Install it with `npm install -g @openai/codex` and retry."
+                .to_string(),
+        );
+    }
+    let install_dir = ensure_component(app, COMPONENT_CODEX)
+        .map_err(|error| managed_runtime_required_error("Codex", error))?;
+    Ok(codex_binary_path(&install_dir))
+}
+
+/// Resolves the Claude CLI binary. On Windows (where no managed archive is
+/// published), falls back to a locally installed `claude` CLI on PATH.
+pub fn claude_program(app: &AppHandle) -> Result<PathBuf, String> {
+    if cfg!(windows) && !component_available_for_download(COMPONENT_CLAUDE_SDK) {
+        if let Some(local_claude) = crate::cli_path::find_on_tool_path("claude") {
+            return Ok(PathBuf::from(local_claude));
+        }
+        return Err(
+            "Claude CLI is not installed on Windows. Install it with `npm install -g @anthropic-ai/claude-code` and retry."
+                .to_string(),
+        );
+    }
+    let install_dir = ensure_component(app, COMPONENT_CLAUDE_SDK)
+        .map_err(|error| managed_runtime_required_error("Claude", error))?;
+    claude_binary_path(&install_dir)
+}
+
+/// Resolves a locally installed Windows binary for a managed runtime component,
+/// when no managed archive is published for Windows.
+pub fn windows_local_component_binary(component: &str) -> Option<PathBuf> {
+    if !cfg!(windows) || component_available_for_download(component) {
+        return None;
+    }
+    let cmd = match component {
+        COMPONENT_NODE => "node",
+        COMPONENT_CODEX => "codex",
+        COMPONENT_CLAUDE_SDK => "claude",
+        COMPONENT_OPENCODE => "opencode",
+        _ => return None,
+    };
+    crate::cli_path::find_on_tool_path(cmd).map(PathBuf::from)
 }
 
 pub struct ClaudeAdapterInvocation {
@@ -591,6 +649,28 @@ pub struct OpenCodeAdapterInvocation {
     pub node_program: String,
     pub adapter_script: PathBuf,
     pub opencode_program: String,
+}
+
+pub struct GeminiAdapterInvocation {
+    pub node_program: String,
+    pub adapter_script: PathBuf,
+    pub gemini_program: String,
+}
+
+pub fn gemini_adapter_invocation(app: &AppHandle) -> Result<GeminiAdapterInvocation, String> {
+    let adapter_script =
+        crate::runtime_scripts::runtime_script_path(app, "gemini-cli-adapter.mjs")?;
+    let gemini_program = crate::cli_path::find_on_tool_path("agy")
+        .or_else(|| crate::cli_path::find_on_tool_path("gemini"))
+        .ok_or_else(|| {
+            "Antigravity CLI (agy) is not installed. Install it with `irm https://antigravity.google/cli/install.ps1 | iex` and retry."
+                .to_string()
+        })?;
+    Ok(GeminiAdapterInvocation {
+        node_program: node_program(app)?,
+        adapter_script,
+        gemini_program,
+    })
 }
 
 /// Resolves how to run the Claude agent SDK adapter.
@@ -607,27 +687,35 @@ pub fn claude_adapter_invocation(app: &AppHandle) -> Result<ClaudeAdapterInvocat
     let resource_ai_label_prompt =
         crate::runtime_scripts::runtime_script_path(app, "ai-label-prompt.txt")?;
 
-    let sdk_dir = ensure_component(app, COMPONENT_CLAUDE_SDK)
-        .map_err(|error| managed_runtime_required_error("Claude SDK", error))?;
-    let staged_script = sdk_dir.join("claude-agent-sdk-adapter.mjs");
-    let staged_ai_label_prompt = sdk_dir.join("ai-label-prompt.txt");
-    fs::copy(&resource_script, &staged_script).map_err(|error| {
-        format!(
-            "Could not stage Claude adapter into {}: {}",
-            sdk_dir.display(),
-            error
-        )
-    })?;
-    fs::copy(&resource_ai_label_prompt, &staged_ai_label_prompt).map_err(|error| {
-        format!(
-            "Could not stage Claude adapter prompt into {}: {}",
-            sdk_dir.display(),
-            error
-        )
-    })?;
+    let sdk_dir = match ensure_component(app, COMPONENT_CLAUDE_SDK) {
+        Ok(dir) => Some(dir),
+        Err(_) if cfg!(windows) && !component_available_for_download(COMPONENT_CLAUDE_SDK) => None,
+        Err(error) => return Err(managed_runtime_required_error("Claude SDK", error)),
+    };
+    let adapter_script = if let Some(sdk_dir) = sdk_dir {
+        let staged_script = sdk_dir.join("claude-agent-sdk-adapter.mjs");
+        let staged_ai_label_prompt = sdk_dir.join("ai-label-prompt.txt");
+        fs::copy(&resource_script, &staged_script).map_err(|error| {
+            format!(
+                "Could not stage Claude adapter into {}: {}",
+                sdk_dir.display(),
+                error
+            )
+        })?;
+        fs::copy(&resource_ai_label_prompt, &staged_ai_label_prompt).map_err(|error| {
+            format!(
+                "Could not stage Claude adapter prompt into {}: {}",
+                sdk_dir.display(),
+                error
+            )
+        })?;
+        staged_script
+    } else {
+        resource_script
+    };
     Ok(ClaudeAdapterInvocation {
         node_program: node_program(app)?,
-        adapter_script: staged_script,
+        adapter_script,
     })
 }
 
@@ -644,7 +732,7 @@ pub fn opencode_adapter_invocation(app: &AppHandle) -> Result<OpenCodeAdapterInv
             ensure_component(app, COMPONENT_OPENCODE)
                 .map_err(|error| managed_runtime_required_error("OpenCode", error))?,
         ),
-        None if cfg!(debug_assertions) => None,
+        None if cfg!(debug_assertions) || cfg!(windows) => None,
         None => {
             return Err(managed_runtime_required_error(
                 "OpenCode",
@@ -671,7 +759,7 @@ pub fn opencode_adapter_invocation(app: &AppHandle) -> Result<OpenCodeAdapterInv
             .to_string_lossy()
             .into_owned()
     } else {
-        if cfg!(debug_assertions) {
+        if cfg!(debug_assertions) || cfg!(windows) {
             crate::cli_path::find_on_tool_path("opencode").unwrap_or_else(|| "opencode".to_string())
         } else {
             return Err(managed_runtime_required_error(

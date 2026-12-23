@@ -501,8 +501,8 @@ impl ThreadControlService {
             .ok_or_else(|| "Could not infer the caller's runtime provider.".to_string())?;
         let provider =
             read_string(args, "agent_type").unwrap_or_else(|| inherited_provider.clone());
-        if !matches!(provider.as_str(), "codex" | "claude" | "opencode") {
-            return Err("agent_type must be codex, claude, or opencode.".to_string());
+        if !matches!(provider.as_str(), "codex" | "claude" | "opencode" | "gemini") {
+            return Err("agent_type must be codex, claude, opencode, or gemini.".to_string());
         }
         let requested_model = read_string(args, "model");
         if provider != inherited_provider && requested_model.is_none() {

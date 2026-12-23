@@ -478,7 +478,7 @@ fn unix_timestamp() -> i64 {
 }
 
 fn is_supported_provider(provider: &str) -> bool {
-    matches!(provider, "codex" | "claude" | "opencode")
+    matches!(provider, "codex" | "claude" | "opencode" | "gemini")
 }
 
 pub(crate) fn provider_requires_managed_profile(provider: &str) -> bool {
@@ -496,6 +496,7 @@ pub(crate) fn require_managed_login_profile(
         "codex" => "Codex",
         "claude" => "Claude",
         "opencode" => "OpenCode",
+        "gemini" => "Gemini",
         _ => provider,
     };
     Err(format!(
@@ -544,6 +545,7 @@ fn validate_auth_type(provider: &str, auth_type: &str) -> Result<(), String> {
                 | "claude_azure_foundry"
         ),
         "opencode" => auth_type == "opencode_auth",
+        "gemini" => matches!(auth_type, "gemini_oauth" | "gemini_api_key"),
         _ => false,
     };
     if valid {
@@ -654,7 +656,8 @@ pub fn upsert_login_profile_with_vault(
         .map(str::trim)
         .filter(|value| !value.is_empty());
     let allows_deferred_secret = (provider == "codex" && auth_type == "codex_chatgpt_session")
-        || (provider == "claude" && auth_type == "claude_oauth");
+        || (provider == "claude" && auth_type == "claude_oauth")
+        || (provider == "gemini" && auth_type == "gemini_oauth");
     if existing.is_none() && !allows_deferred_secret && secret.is_none() {
         return Err("a secret is required for managed login profiles".to_string());
     }
@@ -772,6 +775,9 @@ pub fn resolve_runtime_credentials(
     app_cache_dir: PathBuf,
 ) -> Result<MaterializedRuntimeCredentials, String> {
     let profile = db.get_login_profile(profile_id)?;
+    if profile.auth_type == "gemini_oauth" {
+        return materialize_runtime_credentials(profile, "", app_cache_dir);
+    }
     let secret = vault.get_secret(&secret_account_id(profile_id, "primary"))?;
     materialize_runtime_credentials(profile, &secret, app_cache_dir)
 }
@@ -826,6 +832,11 @@ pub fn materialize_runtime_credentials(
         "claude_vertex" => materialize_claude_vertex(profile, secret, env),
         "claude_azure_foundry" => materialize_claude_azure_foundry(profile, secret, env),
         "opencode_auth" => materialize_opencode_auth(profile, secret, app_cache_dir, env),
+        "gemini_oauth" => materialized(profile, env, None),
+        "gemini_api_key" => {
+            env.insert("GEMINI_API_KEY".to_string(), secret.to_string());
+            materialized(profile, env, None)
+        }
         "external_cli" => Err("external CLI login profiles cannot be materialized".to_string()),
         other => Err(format!("unsupported login profile auth type: {}", other)),
     }
@@ -2851,6 +2862,46 @@ fn finish_claude_oauth_login_success(
     Ok(profile)
 }
 
+fn run_gemini_readiness_check(
+    app: &tauri::AppHandle,
+    profile: &LoginProfile,
+    materialized: &MaterializedRuntimeCredentials,
+) -> Result<ProviderReadiness, LiveCheckFailure> {
+    let invocation = crate::managed_runtime::gemini_adapter_invocation(app)?;
+    let mut command = Command::new(&invocation.node_program);
+    command
+        .arg(&invocation.adapter_script)
+        .arg("--gemini-bin")
+        .arg(&invocation.gemini_program)
+        .arg("--readiness-check")
+        .current_dir(std::env::temp_dir())
+        .env("PATH", crate::cli_path::build_tool_path());
+    if profile.auth_type == "gemini_oauth" {
+        command.env_remove("GEMINI_API_KEY").env_remove("GOOGLE_API_KEY");
+    }
+    for (key, value) in &materialized.env {
+        command.env(key, value);
+    }
+    let output = command_output_with_timeout(&mut command, READINESS_CHECK_TIMEOUT)?;
+    let stdout = String::from_utf8_lossy(&output.stdout).to_string();
+    let stderr = String::from_utf8_lossy(&output.stderr).to_string();
+    if output.status.success() {
+        return parse_provider_readiness(&stdout);
+    }
+    if stdout.trim().is_empty() && stderr.trim().is_empty() {
+        return Err(LiveCheckFailure::uncoded(format!(
+            "Account check process exited with {}.",
+            output.status
+        )));
+    }
+    Err(live_check_failure_with_log(
+        app,
+        &format!("gemini account check (profile {})", profile.id),
+        &stdout,
+        &stderr,
+    ))
+}
+
 fn run_login_profile_readiness_check(
     app: &tauri::AppHandle,
     db: &TelemetryDb,
@@ -2861,7 +2912,7 @@ fn run_login_profile_readiness_check(
 ) -> Result<ProviderReadiness, LiveCheckFailure> {
     match (profile.provider.as_str(), profile.auth_type.as_str()) {
         ("claude", "external_cli") => run_claude_readiness_check(app, profile, None),
-        ("codex", _) | ("claude", _) | ("opencode", _) => {
+        ("codex", _) | ("claude", _) | ("opencode", _) | ("gemini", _) => {
             let materialized = resolve_runtime_credentials(db, vault, &profile.id, cache_dir)?;
             if materialized.provider != profile.provider {
                 return Err(LiveCheckFailure::uncoded(format!(
@@ -2890,6 +2941,7 @@ fn run_login_profile_readiness_check(
                     }
                     result
                 }
+                "gemini" => run_gemini_readiness_check(app, profile, &materialized),
                 _ => Err(LiveCheckFailure::uncoded(format!(
                     "Unsupported login provider: {}",
                     profile.provider
@@ -3139,6 +3191,10 @@ fn validate_login_profile_for_launch(
         return Err(LaunchProfileValidationError::NotReady {
             provider: profile.provider,
         });
+    }
+
+    if profile.auth_type == "gemini_oauth" {
+        return Ok(profile);
     }
 
     match vault.get_secret(&secret_account_id(profile_id, "primary")) {
@@ -3471,17 +3527,7 @@ fn connect_codex_login_profile_blocking(
         .app_cache_dir()
         .map_err(|error| format!("failed to resolve app cache dir: {}", error))?;
     let codex_home = prepare_codex_profile_home(&cache_dir, &profile.id)?;
-    let codex_install = crate::managed_runtime::ensure_component(
-        app,
-        crate::managed_runtime::COMPONENT_CODEX,
-    )
-    .map_err(|error| {
-        format!(
-            "Agentree's managed Codex runtime could not be installed or repaired: {} Open Runtime Health and retry.",
-            error
-        )
-    })?;
-    let codex = crate::managed_runtime::codex_binary_path(&codex_install);
+    let codex = crate::managed_runtime::codex_program(app)?;
     let mut command = Command::new(codex);
     command
         .arg("-c")
@@ -3566,17 +3612,7 @@ fn connect_claude_oauth_login_profile_blocking(
             .path()
             .app_cache_dir()
             .map_err(|error| format!("failed to resolve app cache dir: {}", error))?;
-        let claude_install = crate::managed_runtime::ensure_component(
-            app,
-            crate::managed_runtime::COMPONENT_CLAUDE_SDK,
-        )
-        .map_err(|error| {
-            format!(
-                "Agentree's managed Claude runtime could not be installed or repaired: {} Open Runtime Health and retry.",
-                error
-            )
-        })?;
-        let claude = crate::managed_runtime::claude_binary_path(&claude_install)?;
+        let claude = crate::managed_runtime::claude_program(app)?;
         let mut command = claude_setup_token_command(&claude.to_string_lossy(), &cache_dir)?;
         command
             .stdin(Stdio::piped())

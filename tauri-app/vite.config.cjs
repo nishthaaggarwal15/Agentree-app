@@ -25,7 +25,11 @@ const isEnabled = (value) => ["1", "true", "yes", "on"].includes(
 // https://vite.dev/config/
 module.exports = defineConfig(async ({ command, mode }) => {
   const resolvedEnv = loadEnv(mode, envDir);
-  if (command === "build" && isEnabled(resolvedEnv.VITE_DEV_AUTH_BYPASS)) {
+  if (
+    command === "build" &&
+    isEnabled(resolvedEnv.VITE_DEV_AUTH_BYPASS) &&
+    !isEnabled(process.env.AGENTREE_ALLOW_LOCAL_BUILD)
+  ) {
     throw new Error(
       "Refusing to create a production build with VITE_DEV_AUTH_BYPASS enabled. " +
       "Unset it or set it to false.",

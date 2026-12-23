@@ -18,7 +18,7 @@ import { cn } from '../../lib/utils';
 
 interface LoginProfileEditorProps {
   open: boolean;
-  provider: 'codex' | 'claude' | 'opencode';
+  provider: 'codex' | 'claude' | 'opencode' | 'gemini';
   profile: LoginProfileSummary | null;
   isSaving: boolean;
   error: string | null;
@@ -44,6 +44,10 @@ const authTypesByProvider = {
   ],
   opencode: [
     ['opencode_auth', 'Managed OpenCode environment'],
+  ],
+  gemini: [
+    ['gemini_oauth', 'Google / Antigravity subscription (agy)'],
+    ['gemini_api_key', 'Gemini API key'],
   ],
 } as const;
 
@@ -77,6 +81,14 @@ const authTypeCopy: Record<string, { title: string; body: string }> = {
   opencode_auth: {
     title: 'OpenCode providers',
     body: 'An isolated OpenCode environment containing your connected provider accounts.',
+  },
+  gemini_oauth: {
+    title: 'Google / Antigravity subscription (agy)',
+    body: 'Uses your signed-in Google / Antigravity account via the Antigravity CLI (agy).',
+  },
+  gemini_api_key: {
+    title: 'Gemini API key',
+    body: 'Direct Google AI Studio API key access for Gemini runs.',
   },
 };
 
@@ -157,7 +169,13 @@ export function LoginProfileEditor({
   useEffect(() => {
     if (!open) return;
     setDisplayName(profile?.displayName ?? (
-      provider === 'codex' ? 'Codex login' : provider === 'claude' ? 'Claude login' : 'OpenCode environment'
+      provider === 'codex'
+        ? 'Codex login'
+        : provider === 'claude'
+          ? 'Claude login'
+          : provider === 'gemini'
+            ? 'Gemini login'
+            : 'OpenCode environment'
     ));
     setAuthType(profile?.authType ?? authTypes[0][0]);
     setSecret('');
@@ -265,12 +283,26 @@ export function LoginProfileEditor({
 
   const isCodexManagedSession = provider === 'codex' && authType === 'codex_chatgpt_session';
   const isClaudeOAuth = provider === 'claude' && authType === 'claude_oauth';
+  const isGeminiOAuth = provider === 'gemini' && authType === 'gemini_oauth';
   const isCodexApiKey = provider === 'codex' && authType === 'codex_api_key';
+  const isGeminiApiKey = provider === 'gemini' && authType === 'gemini_api_key';
   const showConfigJson = provider === 'claude' && !isCodexManagedSession && !isClaudeOAuth && (
     advancedConfigAuthTypes.has(authType) || hasConfigValues(profile?.config)
   );
-  const providerLabel = provider === 'codex' ? 'Codex' : provider === 'claude' ? 'Claude' : 'OpenCode';
-  const secretLabel = isCodexApiKey ? 'OpenAI API key' : provider === 'opencode' ? 'OpenCode auth.json' : 'Secret';
+  const providerLabel = provider === 'codex'
+    ? 'Codex'
+    : provider === 'claude'
+      ? 'Claude'
+      : provider === 'gemini'
+        ? 'Gemini'
+        : 'OpenCode';
+  const secretLabel = isCodexApiKey
+    ? 'OpenAI API key'
+    : isGeminiApiKey
+      ? 'Gemini API key'
+      : provider === 'opencode'
+        ? 'OpenCode auth.json'
+        : 'Secret';
   const openCodeAuthEntries = useMemo(() => {
     if (provider !== 'opencode' || !secret.trim()) return [];
     try {
@@ -530,7 +562,7 @@ export function LoginProfileEditor({
               </div>
             </div>
 
-            {!isCodexManagedSession && !isClaudeOAuth ? (
+            {!isCodexManagedSession && !isClaudeOAuth && !isGeminiOAuth ? (
               <div className="grid gap-2">
                 <Label htmlFor="login-secret" className="text-[12px] font-semibold">{secretLabel}</Label>
                 {provider === 'opencode' && onImportExistingOpenCode && openCodeAuthPath ? (
@@ -726,6 +758,15 @@ export function LoginProfileEditor({
                     {profile?.status === 'ready' ? 'Reconnect' : 'Connect'}
                   </Button>
                 </div>
+              </div>
+            ) : null}
+
+            {isGeminiOAuth ? (
+              <div className="rounded-lg bg-muted/45 p-3 text-[12px] leading-5 text-muted-foreground shadow-[inset_0_0_0_1px_hsl(var(--border)/0.55)]">
+                <div className="font-semibold text-foreground">Google / Antigravity subscription (agy)</div>
+                <p className="mt-1">
+                  Uses your signed-in Google account via the Antigravity CLI (<code className="font-mono text-foreground">agy</code>). Click <strong>Save</strong> below to verify and activate it in Agentree.
+                </p>
               </div>
             ) : null}
 

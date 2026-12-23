@@ -17,7 +17,7 @@ const CATALOG_TTL_MS: i64 = 24 * 60 * 60 * 1_000;
 const CATALOG_REFRESH_TIMEOUT: Duration = Duration::from_secs(45);
 const BACKGROUND_INITIAL_DELAY: Duration = Duration::from_secs(20);
 const BACKGROUND_REFRESH_INTERVAL: Duration = Duration::from_secs(6 * 60 * 60);
-const SUPPORTED_PROVIDERS: [&str; 3] = ["codex", "claude", "opencode"];
+const SUPPORTED_PROVIDERS: [&str; 4] = ["codex", "claude", "opencode", "gemini"];
 
 #[derive(Debug, Clone, Serialize, Deserialize, specta::Type, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -360,6 +360,16 @@ fn command_for_provider(
                 .arg(invocation.opencode_program)
                 .arg("--list-supported-models");
             isolated_opencode_catalog_environment(app, &mut command)?;
+            (command, None)
+        }
+        "gemini" => {
+            let invocation = crate::managed_runtime::gemini_adapter_invocation(app)?;
+            let mut command = Command::new(invocation.node_program);
+            command
+                .arg(invocation.adapter_script)
+                .arg("--gemini-bin")
+                .arg(invocation.gemini_program)
+                .arg("--list-models");
             (command, None)
         }
         _ => {
