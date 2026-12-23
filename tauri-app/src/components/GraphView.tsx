@@ -5049,9 +5049,17 @@ function GraphViewInternal({
             }, 180);
         };
 
+        const handleWindowPinchGuard = (event: WheelEvent) => {
+            if (event.ctrlKey) {
+                event.preventDefault();
+            }
+        };
+
         container.addEventListener('wheel', handleNativePinchWheel, { passive: false, capture: true });
+        window.addEventListener('wheel', handleWindowPinchGuard, { passive: false });
         return () => {
             container.removeEventListener('wheel', handleNativePinchWheel, { capture: true });
+            window.removeEventListener('wheel', handleWindowPinchGuard);
         };
     }, [clampViewportToGraphBounds, ensureViewportInteractionStarted, reactFlowInstance, reactFlowStore, stopViewportInteraction, viewMode]);
 
