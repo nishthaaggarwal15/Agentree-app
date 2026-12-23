@@ -3423,7 +3423,8 @@ function GraphViewInternal({
             const pointerY = event.clientY - zoomSurfaceRect.top;
             const deltaModeFactor = event.deltaMode === 1 ? 0.05 : event.deltaMode ? 1 : 0.002;
             const isMac = /Mac|iPhone|iPad|iPod/.test(window.navigator.platform);
-            const pinchFactor = isMac ? 10 : 1;
+            const isTouchpadPinch = event.deltaMode === 0 && Math.abs(event.deltaY) < 50;
+            const pinchFactor = isMac || isTouchpadPinch ? 10 : 1;
             const zoomDelta = -event.deltaY * deltaModeFactor * pinchFactor;
             const nextZoom = clampGraphZoom(viewport.zoom * Math.pow(2, zoomDelta));
             if (d3Zoom && d3Selection) {
@@ -4988,6 +4989,71 @@ function GraphViewInternal({
     const handleBranchViewportWheelCapture = useCallback((event: React.WheelEvent<HTMLDivElement>) => {
         applyViewportWheelFallback(event);
     }, [applyViewportWheelFallback]);
+
+    // Windows Precision Touchpads emit wheel events with ctrlKey=true and small
+    // pixel deltaY values. WebView2 can swallow pinch gestures unless a native
+    // non-passive wheel listener calls preventDefault(), and @xyflow/system only
+    // applies its 10x pinch multiplier on macOS. Handle non-Mac ctrl+wheel
+    // pinch zoom directly with a non-passive capture listener.
+    useEffect(() => {
+        if (viewMode !== 'branch') return;
+        const container = branchCanvasRef.current;
+        if (!container) return;
+        const isMac = /Mac|iPhone|iPad|iPod/.test(window.navigator.platform);
+        if (isMac) return;
+
+        const handleNativePinchWheel = (event: WheelEvent) => {
+            if (!event.ctrlKey) return;
+            const target = event.target as HTMLElement | null;
+            if (!target?.closest('.react-flow')) return;
+
+            event.preventDefault();
+            if (target.closest('.nowheel')) return;
+            event.stopPropagation();
+
+            const viewport = reactFlowInstance.getViewport();
+            const { d3Zoom, d3Selection } = reactFlowStore.getState();
+            ensureViewportInteractionStarted(viewport, 'root-wheel-pinch');
+
+            const d3Node = d3Selection?.node?.() as HTMLElement | null | undefined;
+            const root = target.closest('.react-flow') as HTMLElement | null;
+            const zoomSurfaceRect = (d3Node ?? root ?? container).getBoundingClientRect();
+            const pointerX = event.clientX - zoomSurfaceRect.left;
+            const pointerY = event.clientY - zoomSurfaceRect.top;
+            const deltaModeFactor = event.deltaMode === 1 ? 0.05 : event.deltaMode ? 1 : 0.002;
+            const isTouchpadPinch = event.deltaMode === 0 && Math.abs(event.deltaY) < 50;
+            const pinchFactor = isTouchpadPinch ? 10 : 1;
+            const zoomDelta = -event.deltaY * deltaModeFactor * pinchFactor;
+            const nextZoom = clampGraphZoom(viewport.zoom * Math.pow(2, zoomDelta));
+
+            if (d3Zoom && d3Selection) {
+                d3Zoom.scaleTo(d3Selection, nextZoom, [pointerX, pointerY], event);
+            } else {
+                const anchor = reactFlowInstance.screenToFlowPosition({
+                    x: event.clientX,
+                    y: event.clientY,
+                });
+                reactFlowInstance.setViewport(clampViewportToGraphBounds({
+                    x: pointerX - anchor.x * nextZoom,
+                    y: pointerY - anchor.y * nextZoom,
+                    zoom: nextZoom,
+                }));
+            }
+
+            if (rootWheelEndTimeoutRef.current !== null) {
+                window.clearTimeout(rootWheelEndTimeoutRef.current);
+            }
+            rootWheelEndTimeoutRef.current = window.setTimeout(() => {
+                rootWheelEndTimeoutRef.current = null;
+                stopViewportInteraction(reactFlowInstance.getViewport());
+            }, 180);
+        };
+
+        container.addEventListener('wheel', handleNativePinchWheel, { passive: false, capture: true });
+        return () => {
+            container.removeEventListener('wheel', handleNativePinchWheel, { capture: true });
+        };
+    }, [clampViewportToGraphBounds, ensureViewportInteractionStarted, reactFlowInstance, reactFlowStore, stopViewportInteraction, viewMode]);
 
     const refetchGraphData = useCallback(async () => {
         if (!selectedWorkspaceId) return;
