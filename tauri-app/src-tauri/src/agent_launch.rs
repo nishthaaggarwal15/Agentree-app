@@ -890,8 +890,11 @@ fn validate_request(request: &AgentLaunchRequest) -> Result<(), String> {
             return Err(format!("{name} is required."));
         }
     }
-    if !matches!(request.agent_type.as_str(), "codex" | "claude" | "opencode") {
-        return Err("agentType must be codex, claude, or opencode.".to_string());
+    if !matches!(
+        request.agent_type.as_str(),
+        "codex" | "claude" | "opencode" | "gemini"
+    ) {
+        return Err("agentType must be codex, claude, opencode, or gemini.".to_string());
     }
     if node_id(&request.user_node).as_deref() != Some(request.user_node_id.as_str())
         || node_id(&request.assistant_node).as_deref() != Some(request.assistant_node_id.as_str())

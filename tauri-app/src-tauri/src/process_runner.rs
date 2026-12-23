@@ -132,11 +132,22 @@ fn terminate_command_tree(
     }
 }
 
+pub(crate) fn configure_no_window(command: &mut Command) -> &mut Command {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        command.creation_flags(CREATE_NO_WINDOW);
+    }
+    command
+}
+
 pub(crate) fn command_output_with_timeout(
     command: &mut Command,
     timeout: Duration,
     label: &str,
 ) -> Result<Output, CommandOutputError> {
+    configure_no_window(command);
     #[cfg(unix)]
     command.process_group(0);
     let mut child = command

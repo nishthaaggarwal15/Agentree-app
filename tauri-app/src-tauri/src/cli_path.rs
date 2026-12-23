@@ -90,6 +90,30 @@ fn build_tool_path_from(base_path: Option<OsString>, home_dir: Option<PathBuf>) 
         }
     }
 
+    #[cfg(windows)]
+    {
+        if let Some(appdata) = std::env::var_os("APPDATA") {
+            let npm_dir = PathBuf::from(appdata).join("npm");
+            if npm_dir.exists() {
+                push_unique(&mut parts, npm_dir);
+            }
+        }
+        if let Some(local_appdata) = std::env::var_os("LOCALAPPDATA") {
+            let agy_dir = PathBuf::from(&local_appdata).join("agy").join("bin");
+            if agy_dir.exists() {
+                push_unique(&mut parts, agy_dir);
+            }
+            let pnpm_dir = PathBuf::from(local_appdata).join("pnpm");
+            if pnpm_dir.exists() {
+                push_unique(&mut parts, pnpm_dir);
+            }
+        }
+        let nodejs_dir = PathBuf::from(r"C:\Program Files\nodejs");
+        if nodejs_dir.exists() {
+            push_unique(&mut parts, nodejs_dir);
+        }
+    }
+
     for extra in SYSTEM_PATH_ENTRIES {
         push_unique(&mut parts, PathBuf::from(extra));
     }
@@ -101,8 +125,17 @@ fn build_tool_path_from(base_path: Option<OsString>, home_dir: Option<PathBuf>) 
 
 pub fn find_on_tool_path(command: &str) -> Option<String> {
     for path in std::env::split_paths(&build_tool_path()) {
+        #[cfg(windows)]
+        {
+            for ext in ["exe", "cmd", "bat"] {
+                let candidate = path.join(format!("{}.{}", command, ext));
+                if candidate.is_file() {
+                    return Some(candidate.to_string_lossy().into_owned());
+                }
+            }
+        }
         let candidate = path.join(command);
-        if candidate.exists() {
+        if candidate.is_file() {
             return Some(candidate.to_string_lossy().into_owned());
         }
     }

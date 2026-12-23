@@ -235,7 +235,9 @@ pub struct LocalEnvironmentStatus {
 }
 
 fn run_git_with_status(repo_path: &str, args: &[&str]) -> Result<Output, String> {
-    let output = Command::new("git")
+    let mut cmd = Command::new("git");
+    crate::process_runner::configure_no_window(&mut cmd);
+    let output = cmd
         .args(args)
         .current_dir(repo_path)
         .output()
@@ -244,7 +246,9 @@ fn run_git_with_status(repo_path: &str, args: &[&str]) -> Result<Output, String>
 }
 
 fn run_cli_probe(command: &str, args: &[&str]) -> CliToolStatus {
-    match Command::new(command).args(args).output() {
+    let mut cmd = Command::new(command);
+    crate::process_runner::configure_no_window(&mut cmd);
+    match cmd.args(args).output() {
         Ok(output) if output.status.success() => {
             let stdout = String::from_utf8_lossy(&output.stdout).trim().to_string();
             let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
@@ -1399,7 +1403,9 @@ fn stage_committable_paths(
 }
 
 fn is_git_ignored(repo_path: &str, relative_path: &str) -> Result<bool, String> {
-    let output = Command::new("git")
+    let mut cmd = Command::new("git");
+    crate::process_runner::configure_no_window(&mut cmd);
+    let output = cmd
         .args(["check-ignore", "--quiet", "--", relative_path])
         .current_dir(repo_path)
         .output()
@@ -1896,8 +1902,9 @@ fn build_diff_result(from_commit: &str, to_commit: &str, files: Vec<FileDiff>) -
 }
 
 fn file_exists_at_ref(repo_path: &str, git_ref: &str, file_path: &str) -> bool {
-    Command::new("git")
-        .args(["cat-file", "-e", &format!("{git_ref}:{file_path}")])
+    let mut cmd = Command::new("git");
+    crate::process_runner::configure_no_window(&mut cmd);
+    cmd.args(["cat-file", "-e", &format!("{git_ref}:{file_path}")])
         .current_dir(repo_path)
         .output()
         .map(|output| output.status.success())

@@ -50,6 +50,7 @@ const providers: Array<{ id: RuntimeProvider; label: string }> = [
   { id: 'codex', label: 'Codex' },
   { id: 'claude', label: 'Claude' },
   { id: 'opencode', label: 'OpenCode' },
+  { id: 'gemini', label: 'Gemini' },
 ];
 
 const formatModelProvider = (provider: string) => {
@@ -121,9 +122,10 @@ export function ModelVisibilitySettingsPanel({
       codex: new Map(),
       claude: new Map(),
       opencode: new Map(),
+      gemini: new Map(),
     };
     for (const agent of agents) {
-      if (agent.type !== 'codex' && agent.type !== 'claude' && agent.type !== 'opencode') continue;
+      if (agent.type !== 'codex' && agent.type !== 'claude' && agent.type !== 'opencode' && agent.type !== 'gemini') continue;
       const family = familyFromAgent(agent);
       if (
         family.inputModalities.some((modality) => modality === 'audio' || modality === 'video')
@@ -140,6 +142,7 @@ export function ModelVisibilitySettingsPanel({
       codex: Array.from(grouped.codex.values()).sort((a, b) => a.label.localeCompare(b.label)),
       claude: Array.from(grouped.claude.values()).sort((a, b) => a.label.localeCompare(b.label)),
       opencode: Array.from(grouped.opencode.values()).sort(compareOpenCodeCatalogModels),
+      gemini: Array.from(grouped.gemini.values()).sort((a, b) => a.label.localeCompare(b.label)),
     };
   }, [agents]);
 

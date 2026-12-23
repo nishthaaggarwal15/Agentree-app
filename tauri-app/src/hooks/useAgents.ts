@@ -91,7 +91,7 @@ export const composeRuntimeModelCatalog = (
             .filter((snapshot) => snapshot.scope === 'supported' && snapshot.models.length > 0)
             .map((snapshot) => [snapshot.provider, snapshot] as const),
     );
-    const nativeCodexAndClaude = ['codex', 'claude'].flatMap((provider) => {
+    const nativeCodexAndClaude = ['codex', 'claude', 'gemini'].flatMap((provider) => {
         const snapshot = supportedByProvider.get(provider);
         return snapshot ? runtimeModelsFromNativeCatalog(snapshot.models) : [];
     });

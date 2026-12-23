@@ -5,6 +5,7 @@ const RUNTIME_SCRIPTS: &[&str] = &[
     "ai-label-prompt.txt",
     "bash-adapter.cjs",
     "claude-agent-sdk-adapter.mjs",
+    "gemini-cli-adapter.mjs",
     "merge-review-runner.cjs",
     "opencode-agent-sdk-adapter.mjs",
     "package-manager-guard.sh",
@@ -28,15 +29,7 @@ pub struct RuntimeCommand {
 }
 
 pub fn codex_adapter_command(app: &AppHandle) -> Result<RuntimeCommand, String> {
-    let install_dir =
-        crate::managed_runtime::ensure_component(app, crate::managed_runtime::COMPONENT_CODEX)
-            .map_err(|error| {
-                format!(
-                    "Agentree's managed Codex runtime could not be installed or repaired: {} Open Runtime Health and retry.",
-                    error
-                )
-            })?;
-    let codex_bin = crate::managed_runtime::codex_binary_path(&install_dir);
+    let codex_bin = crate::managed_runtime::codex_program(app)?;
     let current_exe = std::env::current_exe().map_err(|error| {
         format!(
             "Could not resolve Agentree executable for Codex adapter: {}",
@@ -53,20 +46,32 @@ pub fn codex_adapter_command(app: &AppHandle) -> Result<RuntimeCommand, String> 
     })
 }
 
+fn normalize_script_path(path: PathBuf) -> PathBuf {
+    #[cfg(windows)]
+    {
+        let raw = path.to_string_lossy();
+        if let Some(stripped) = raw.strip_prefix(r"\\?\") {
+            return PathBuf::from(stripped);
+        }
+    }
+    path
+}
+
 pub fn runtime_script_path(app: &AppHandle, script_name: &str) -> Result<PathBuf, String> {
     if !is_known_script(script_name) {
         return Err(format!("Unknown runtime script: {}", script_name));
     }
 
-    let resource_path = app
-        .path()
-        .resolve(format!("scripts/{}", script_name), BaseDirectory::Resource)
-        .map_err(|err| err.to_string())?;
+    let resource_path = normalize_script_path(
+        app.path()
+            .resolve(format!("scripts/{}", script_name), BaseDirectory::Resource)
+            .map_err(|err| err.to_string())?,
+    );
     if resource_path.exists() {
         return Ok(resource_path);
     }
 
-    let source_path = dev_script_path(script_name);
+    let source_path = normalize_script_path(dev_script_path(script_name));
     if source_path.exists() {
         Ok(source_path)
     } else {

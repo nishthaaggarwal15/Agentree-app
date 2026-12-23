@@ -1,7 +1,7 @@
 import type { RuntimeModelCatalogRecord } from './agentClient';
 import type { OpenCodeRuntimeModel } from './openCodeModelCatalog';
 
-export type RuntimeProvider = 'claude' | 'codex' | 'opencode';
+export type RuntimeProvider = 'claude' | 'codex' | 'opencode' | 'gemini';
 
 export type RuntimeModelModality = 'text' | 'image' | 'audio' | 'pdf' | 'video';
 export type RuntimeModelStatus = 'active' | 'beta' | 'alpha' | 'deprecated';
@@ -131,13 +131,18 @@ export const reasoningEffortsByProvider = {
     { id: 'max', label: 'Max', description: 'Maximum Codex reasoning level' },
     { id: 'ultra', label: 'Ultra', description: 'Highest supported Codex reasoning level' },
   ],
+  gemini: [
+    { id: 'low', label: 'Low', description: 'Fastest Gemini reasoning level' },
+    { id: 'medium', label: 'Medium', description: 'Balanced Gemini reasoning level' },
+    { id: 'high', label: 'High', description: 'Deep Gemini reasoning level' },
+  ],
 } as const;
 
 export const getReasoningEffortSortOrder = (
   provider: string,
   effort: string | null | undefined
 ): number => {
-  if (provider !== 'claude' && provider !== 'codex') return 99;
+  if (provider !== 'claude' && provider !== 'codex' && provider !== 'gemini') return 99;
   const normalized = String(effort || '').trim().toLowerCase();
   const index = reasoningEffortsByProvider[provider].findIndex((option) => option.id === normalized);
   return index === -1 ? 99 : index;
@@ -313,9 +318,55 @@ const codexImageModels: RuntimeModel[] = codexImageModelBases.map((model) =>
   makeCodexImageModel(model)
 );
 
+const geminiModelBases = [
+  {
+    id: 'gemini-2.5-pro',
+    label: 'Gemini 2.5 Pro',
+    description: 'Google flagship reasoning and coding model via Gemini CLI',
+  },
+  {
+    id: 'gemini-2.5-flash',
+    label: 'Gemini 2.5 Flash',
+    description: 'Fast, balanced Gemini coding model via Gemini CLI',
+  },
+] as const;
+
+const geminiModels: RuntimeModel[] = geminiModelBases.flatMap((model) =>
+  reasoningEffortsByProvider.gemini.map((effort) => ({
+    key: getRuntimeModelKey('gemini', model.id, effort.id)!,
+    id: `${model.id}:${effort.id}`,
+    provider: 'gemini' as const,
+    modelId: model.id,
+    canonicalModelId: model.id,
+    familyKey: getRuntimeModelFamilyKey('gemini', model.id)!,
+    familyLabel: model.label,
+    familyDescription: model.description,
+    effortLabel: effort.label,
+    effortDescription: effort.description,
+    reasoningEffort: effort.id,
+    label: `${model.label} ${effort.label}`,
+    providerLabel: 'Gemini',
+    description: model.description,
+    cliArgs: `--model ${model.id} --reasoning-effort ${effort.id}`,
+    promptFlag: null,
+    color: 'blue',
+    capabilities: {
+      inputModalities: ['text'],
+      outputModalities: ['text'],
+      reasoningEffort: true,
+      reasoning: true,
+      toolCall: true,
+      attachments: false,
+    },
+    releaseDate: null,
+    status: 'active' as const,
+    isFree: null,
+  }))
+);
+
 // Bootstrap catalog used until the background/native catalog service has a
 // fresher snapshot. Keep runtime discovery out of React render and send paths.
-export const bootstrapRuntimeModels: RuntimeModel[] = [...codexModels, ...codexImageModels, ...claudeModels];
+export const bootstrapRuntimeModels: RuntimeModel[] = [...codexModels, ...codexImageModels, ...claudeModels, ...geminiModels];
 
 /** @deprecated Use the current catalog returned by useRuntimeModelCatalog. */
 export const runtimeModels = bootstrapRuntimeModels;
@@ -404,21 +455,21 @@ const runtimeModelStatus = (status: string | null | undefined): RuntimeModelStat
     : null
 );
 
-const reasoningEffortMetadata = (provider: 'codex' | 'claude', effort: string | null) => {
+const reasoningEffortMetadata = (provider: 'codex' | 'claude' | 'gemini', effort: string | null) => {
   if (!effort) {
     return { label: 'Default', description: 'Provider default reasoning level' };
   }
   const known = reasoningEffortsByProvider[provider].find((option) => option.id === effort);
   return known ?? {
     label: effort.charAt(0).toUpperCase() + effort.slice(1).replace(/_/g, ' '),
-    description: `${provider === 'codex' ? 'Codex' : 'Claude'} ${effort} reasoning level`,
+    description: `${provider === 'codex' ? 'Codex' : provider === 'gemini' ? 'Gemini' : 'Claude'} ${effort} reasoning level`,
   };
 };
 
 export const runtimeModelsFromNativeCatalog = (
   records: RuntimeModelCatalogRecord[],
 ): RuntimeModel[] => records.flatMap((record) => {
-  if (record.provider !== 'codex' && record.provider !== 'claude') return [];
+  if (record.provider !== 'codex' && record.provider !== 'claude' && record.provider !== 'gemini') return [];
   const provider = record.provider;
   const inputModalities = runtimeModalities(record.inputModalities);
   const outputModalities = runtimeModalities(record.outputModalities);
@@ -433,13 +484,13 @@ export const runtimeModelsFromNativeCatalog = (
     const effortMeta = reasoningEffortMetadata(provider, effort);
     const label = effort ? `${record.name} ${effortMeta.label}` : record.name;
     const effortArg = effort
-      ? provider === 'codex'
-        ? ` --reasoning-effort ${effort}`
-        : ` --effort ${effort}`
+      ? provider === 'claude'
+        ? ` --effort ${effort}`
+        : ` --reasoning-effort ${effort}`
       : '';
-    const cliArgs = provider === 'codex'
-      ? `--model ${record.cliModelId}${effortArg}`
-      : `--permission-mode auto --print --output-format stream-json --verbose --no-session-persistence --model ${record.cliModelId}${effortArg}`;
+    const cliArgs = provider === 'claude'
+      ? `--permission-mode auto --print --output-format stream-json --verbose --no-session-persistence --model ${record.cliModelId}${effortArg}`
+      : `--model ${record.cliModelId}${effortArg}`;
 
     return {
       key: getRuntimeModelKey(provider, record.canonicalModelId, effort)!,
@@ -454,11 +505,11 @@ export const runtimeModelsFromNativeCatalog = (
       effortDescription: isImageOutput ? 'Image generation and editing' : effortMeta.description,
       reasoningEffort: effort,
       label,
-      providerLabel: provider === 'codex' ? 'Codex' : 'Claude',
+      providerLabel: provider === 'codex' ? 'Codex' : provider === 'gemini' ? 'Gemini' : 'Claude',
       description: record.description || label,
       cliArgs,
       promptFlag: null,
-      color: provider === 'codex' ? 'green' : 'amber',
+      color: provider === 'codex' ? 'green' : provider === 'gemini' ? 'blue' : 'amber',
       capabilities: {
         inputModalities: inputModalities.length > 0 ? inputModalities : ['text'],
         outputModalities: outputModalities.length > 0 ? outputModalities : ['text'],

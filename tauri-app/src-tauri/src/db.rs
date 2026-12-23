@@ -3712,7 +3712,7 @@ impl TelemetryDb {
                     status != 'needs_user_action'
                     OR needs_user_action_reason LIKE 'App restarted before this run reached a terminal state%'
                   )
-                  AND agent_type IN ('codex', 'claude', 'opencode')
+                  AND agent_type IN ('codex', 'claude', 'opencode', 'gemini')
                   AND login_profile_id IS NOT NULL
                   AND repo_path IS NOT NULL
                   AND worktree_path IS NOT NULL
@@ -8587,7 +8587,9 @@ impl TelemetryDb {
         if !canonical.is_dir() {
             return Err("Local repo path is not a directory.".to_string());
         }
-        let output = Command::new("git")
+        let mut git_cmd = Command::new("git");
+        crate::process_runner::configure_no_window(&mut git_cmd);
+        let output = git_cmd
             .arg("-C")
             .arg(&canonical)
             .args(["rev-parse", "--is-inside-work-tree"])

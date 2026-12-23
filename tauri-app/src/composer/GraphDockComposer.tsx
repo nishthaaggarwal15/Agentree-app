@@ -624,7 +624,7 @@ export function GraphDockComposer({
     Array.from(new Set(
       selectedAgentRunItems
         .map((run) => run.agent.type)
-        .filter((provider) => provider === 'codex' || provider === 'claude' || provider === 'opencode')
+        .filter((provider) => provider === 'codex' || provider === 'claude' || provider === 'opencode' || provider === 'gemini')
     )).sort()
   ), [selectedAgentRunItems]);
   const providerSkillsQuery = useQuery({
